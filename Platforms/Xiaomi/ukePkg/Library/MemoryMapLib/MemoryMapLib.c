@@ -80,7 +80,13 @@ STATIC EFI_MEMORY_REGION_DESCRIPTOR gMemoryDescriptor[] = {
   {"Sched Heap", 0xA7799000, 0x00400000, AddMem, SYS_MEM, SYS_MEM_CAP, BsData, WRITE_BACK_XN},
   {"FV Region", 0xA7B99000, 0x00400000, AddMem, SYS_MEM, SYS_MEM_CAP, BsData, WRITE_BACK_XN},
   {"UEFI RESV", 0xA7F99000, 0x00127000, AddMem, SYS_MEM, SYS_MEM_CAP, BsData, WRITE_BACK_XN},
-  {"DXE Heap", 0xA80C0000, 0x09F40000, AddMem, SYS_MEM, SYS_MEM_CAP, Conv, WRITE_BACK_XN},
+  // The decoded payload volume (the 192 MiB FAT window 0xA8000000-0xB4000000) is still being read
+  // by the firmware while it hands over to DarwinBoot. A conventional region here is handed to the
+  // DXE allocator and later to XNU, so the pages the firmware is still reading get reused, the
+  // payload is corrupted, and the boot aborts before the kernel prints a single line. Keep the
+  // window reserved (the same "ABL Boot Handoff" hold the working uke UEFI uses) and leave the DXE
+  // heap above it ("DXE Heap high").
+  {"ABL Boot Handoff", 0xA8000000, 0x10000000, AddMem, MEM_RES, SYS_MEM_CAP, Reserv, WRITE_BACK_XN},
   // The ABL's initrd lands in the middle of the 2-3 GiB hole and must not be handed to the DXE
   // allocator. This unit's own /chosen says where it is:
   //     linux,initrd-start = 0xB5CF2000   linux,initrd-end = 0xB7FFEDAC
