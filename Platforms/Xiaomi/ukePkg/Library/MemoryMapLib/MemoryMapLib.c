@@ -79,26 +79,19 @@ STATIC EFI_MEMORY_REGION_DESCRIPTOR gMemoryDescriptor[] = {
   {"SEC Heap", 0xA770D000, 0x0008C000, AddMem, SYS_MEM, SYS_MEM_CAP, BsData, WRITE_BACK_XN},
   {"Sched Heap", 0xA7799000, 0x00400000, AddMem, SYS_MEM, SYS_MEM_CAP, BsData, WRITE_BACK_XN},
   {"FV Region", 0xA7B99000, 0x00400000, AddMem, SYS_MEM, SYS_MEM_CAP, BsData, WRITE_BACK_XN},
-  {"UEFI RESV", 0xA7F99000, 0x00127000, AddMem, SYS_MEM, SYS_MEM_CAP, BsData, WRITE_BACK_XN},
+  // Ends exactly at 0xA8000000: the handoff reservation below starts there, and ValidateMemoryMap
+  // (MemoryInitPeiLib) halts on overlapping regions.
+  {"UEFI RESV", 0xA7F99000, 0x00067000, AddMem, SYS_MEM, SYS_MEM_CAP, BsData, WRITE_BACK_XN},
   // The decoded payload volume (the 192 MiB FAT window 0xA8000000-0xB4000000) is still being read
-  // by the firmware while it hands over to DarwinBoot. A conventional region here is handed to the
-  // DXE allocator and later to XNU, so the pages the firmware is still reading get reused, the
-  // payload is corrupted, and the boot aborts before the kernel prints a single line. Keep the
-  // window reserved (the same "ABL Boot Handoff" hold the working uke UEFI uses) and leave the DXE
-  // heap above it ("DXE Heap high").
+  // by the firmware while it hands over to DarwinBoot, and the ABL's initrd lands in the same 2-3 GiB
+  // hole (this unit's /chosen: linux,initrd-start = 0xB5CF2000, linux,initrd-end = 0xB7FFEDAC, so it
+  // always ends at 0xB8000000). A conventional region here is handed to the DXE allocator and later
+  // to XNU, so the pages the firmware is still reading get reused, the payload is corrupted, and the
+  // boot aborts before the kernel prints a single line. Keep the whole 256 MiB window reserved as
+  // the working uke UEFI does (Allenwdk/uefi-uke "ABL Boot Handoff" 0xA8000000+0x10000000) and leave
+  // the DXE heap above it. Do NOT add a separate initrd/Boot-Handoff entry for 0xB2000000+0x06000000:
+  // it lies inside this one and the overlap check dead-loops in PEI before any console output.
   {"ABL Boot Handoff", 0xA8000000, 0x10000000, AddMem, MEM_RES, SYS_MEM_CAP, Reserv, WRITE_BACK_XN},
-  // The ABL's initrd lands in the middle of the 2-3 GiB hole and must not be handed to the DXE
-  // allocator. This unit's own /chosen says where it is:
-  //     linux,initrd-start = 0xB5CF2000   linux,initrd-end = 0xB7FFEDAC
-  // (work/analysis/ref/dt/live.dts:26-27), and the upstream uke device record measured the same
-  // hazard as "live ABL initrd 0xB2D51000..0xB7FFF41C overlaps the former DXE Heap
-  // 0xA8000000..0xC3A00000", fixing it by reserving the handoff before SEC/DXE and moving the heap
-  // (unixnu-docs/upstream-docs/docs/zh/devices/uke.md §固件与启动). Both units place the ramdisk so
-  // that it ends at 0xB8000000, so one 96 MiB reservation covers either.
-  //
-  // The heap is therefore two runs with this hole between them rather than one run that silently
-  // contains it. Losing allocator space costs nothing here: the FD is 5 MiB.
-  {"ABL initrd handoff", 0xB2000000, 0x06000000, AddMem, MEM_RES, UNCACHEABLE, Reserv, UNCACHED_UNBUFFERED_XN},
   // 0xB8000000-0xBAB00000 is left unmapped on purpose: the upstream record's fix starts its heap at
   // 0xBAB00000, and there is no evidence this board needs those 43 MiB.
   {"DXE Heap", 0xBAB00000, 0x08F00000, AddMem, SYS_MEM, SYS_MEM_CAP, Conv, WRITE_BACK_XN},
