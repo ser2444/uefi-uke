@@ -477,7 +477,7 @@ def stage_r16_overrides (ctx: BuildContext):
     and the exact 2668-byte DTB carried by the known-bootable boot_a-12-28 image,
     pinned by commit and SHA-256 so a moved branch or wrong tree fails loudly.
     """
-    import tempfile
+    import base64, tempfile
     dtb = base64.b64decode (R16_UKE_DTB_B64)
     if len (dtb) != 2668 or hashlib.sha256 (dtb).hexdigest () != R16_UKE_DTB_SHA256:
         raise RuntimeError ("embedded uke DTB does not match the hardware-tested image")
