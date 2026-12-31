@@ -8,6 +8,7 @@ import sys
 import glob
 import gzip
 import shutil
+import hashlib
 import subprocess
 import coloredlogs
 import argparse
@@ -422,6 +423,102 @@ def create_output_image (ctx: BuildContext, config_data: dict, append_boot_shim:
 
     return True
 
+R16_DARWINBOOT_COMMIT = "510e17dcaa750896677a03cbc8eea9a2cdc3616c"
+R16_UKE_DTB_SHA256 = "c5a229fe01d409b52bc6ba2a812f9cd904d076bebe240dbb2ad08b8e843be9d6"
+R16_UKE_DTB_B64 = (
+    "0A3+7QAACmwAAAA4AAAJPAAAACgAAAARAAAAEAAAAAAAAAEwAAAJBAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAAAA"
+    "AAMAAAAXAAAAAHhpYW9taSx1a2UAcWNvbSxzbTc2NzUAAAAAAAMAAAANAAAAC1hpYW9taSBQYWQgNwAAAAAAAAAD"
+    "AAAABAAAABEAAAACAAAAAwAAAAQAAAAgAAAAAgAAAAFjaG9zZW4AAAAAAAMAAAAEAAABHwYAAAAAAAADAAAABAAA"
+    "AQwBAAAAAAAAAgAAAAFyZXNlcnZlZC1tZW1vcnkAAAAAAXNwbGFzaF9yZWdpb24AAAAAAAADAAAAEAAAAEMAAAAA"
+    "45QAAAAAAAACsAAAAAAAAwAAABMAAAEGY29udF9zcGxhc2hfcmVnaW9uAAAAAAACAAAAAgAAAAF1ZnNoYwAAAAAA"
+    "AAMAAAASAAAAAHFjb20sc204NTUwLXVmc2hjAAAAAAAAAwAAAAYAAAAsdWZzaGMAAAAAAAACAAAAAXNvYwAAAAAD"
+    "AAAACwAAAABzaW1wbGUtYnVzAAAAAAADAAAABAAAABEAAAACAAAAAwAAAAQAAAAgAAAAAgAAAAMAAAAAAAAAPAAA"
+    "AAFpbnRlcnJ1cHQtY29udHJvbGxlckAxNzEwMDAwMAAAAAAAAAMAAAALAAAAAGFybSxnaWMtdjMAAAAAAAMAAAAF"
+    "AAAALGludGMAAAAAAAAAAwAAACAAAABDAAAAABcQAAAAAAAAAAEAAAAAAAAXGAAAAAAAAAAgAAAAAAADAAAABAAA"
+    "AEcAAAAEAAAAAwAAAAQAAAARAAAAAAAAAAMAAAAAAAAAWAAAAAMAAAAIAAAAbQAAAAAABAAAAAAAAgAAAAFncHVA"
+    "M2QwMDAwMAAAAAADAAAAKAAAAABxY29tLGFkcmVuby1ncHUtZ2VuNy0xMS0wAHFjb20sa2dzbC0zZDAAAAAAAwAA"
+    "ABAAAABDAAAAAAPQAAAAAAAAAAQAAAAAAAMAAAAJAAAAgmRpc2FibGVkAAAAAAAAAAIAAAABZ211QDNkNjgwMDAA"
+    "AAAAAwAAAA4AAAAAcWNvbSxnZW43LWdtdQAAAAAAAAMAAAAgAAAAQwAAAAAD1oAAAAAAAAADcAAAAAAACygAAAAA"
+    "AAAAAQAAAAAAAwAAAAwAAACJZ211AGdtdV9wZGMAAAAAAwAAAAkAAACCZGlzYWJsZWQAAAAAAAAAAgAAAAFpb21t"
+    "dUAzZGEwMDAwAAAAAAAAAwAAAB0AAAAAcWNvbSxhZHJlbm8tc21tdQBhcm0sbW11LTUwMAAAAAAAAAADAAAAEAAA"
+    "AEMAAAAAA9oAAAAAAAAABAAAAAAAAwAAAAQAAACTAAAAAgAAAAMAAAAJAAAAgmRpc2FibGVkAAAAAAAAAAIAAAAC"
+    "AAAAAWJsdWV0b290aAAAAAAAAAMAAAAKAAAAoGJsdWV0b290aAAAAAAAAAMAAAAQAAAAAHFjb20sd2NuNjc1MC1i"
+    "dAAAAAADAAAACgAAACxibHVldG9vdGgAAAAAAAADAAAABAAAAKwAAAABAAAAAwAAAAQAAAC/AC3GwAAAAAMAAAAF"
+    "AAAAgm9rYXkAAAAAAAAAAgAAAAFtZW1vcnlAODAwMDAwMDAAAAAAAwAAAAcAAACgbWVtb3J5AAAAAAADAAAAEAAA"
+    "AEMAAAAAgAAAAAAAAACAAAAAAAAAAgAAAAFjcHVzAAAAAAAAAAMAAAAEAAAAEQAAAAIAAAADAAAABAAAACAAAAAA"
+    "AAAAAwAAAAQAAADPAST4AAAAAAFjcHVAMAAAAAAAAAMAAAAEAAAAoGNwdQAAAAADAAAAEAAAAABhcm0sY29ydGV4"
+    "LWE3MjAAAAAAAwAAAAgAAABDAAAAAAAAAAAAAAADAAAAAgAAAOJFAAAAAAAAAgAAAAFjcHVAMTAwAAAAAAMAAAAE"
+    "AAAAoGNwdQAAAAADAAAAEAAAAABhcm0sY29ydGV4LWE3MjAAAAAAAwAAAAgAAABDAAAAAAAAAQAAAAADAAAAAgAA"
+    "AOJFAAAAAAAAAgAAAAFjcHVAMjAwAAAAAAMAAAAEAAAAoGNwdQAAAAADAAAAEAAAAABhcm0sY29ydGV4LWE3MjAA"
+    "AAAAAwAAAAgAAABDAAAAAAAAAgAAAAADAAAAAgAAAOJFAAAAAAAAAgAAAAFjcHVAMzAwAAAAAAMAAAAEAAAAoGNw"
+    "dQAAAAADAAAAEAAAAABhcm0sY29ydGV4LWE3MjAAAAAAAwAAAAgAAABDAAAAAAAAAwAAAAADAAAAAgAAAOJNAAAA"
+    "AAAAAgAAAAFjcHVANDAwAAAAAAMAAAAEAAAAoGNwdQAAAAADAAAAEAAAAABhcm0sY29ydGV4LWE3MjAAAAAAAwAA"
+    "AAgAAABDAAAAAAAABAAAAAADAAAAAgAAAOJNAAAAAAAAAgAAAAFjcHVANTAwAAAAAAMAAAAEAAAAoGNwdQAAAAAD"
+    "AAAAEAAAAABhcm0sY29ydGV4LWE3MjAAAAAAAwAAAAgAAABDAAAAAAAABQAAAAADAAAAAgAAAOJNAAAAAAAAAgAA"
+    "AAFjcHVANjAwAAAAAAMAAAAEAAAAoGNwdQAAAAADAAAAEAAAAABhcm0sY29ydGV4LWE3MjAAAAAAAwAAAAgAAABD"
+    "AAAAAAAABgAAAAADAAAAAgAAAOJNAAAAAAAAAgAAAAFjcHVANzAwAAAAAAMAAAAEAAAAoGNwdQAAAAADAAAAEAAA"
+    "AABhcm0sY29ydGV4LWE3MjAAAAAAAwAAAAgAAABDAAAAAAAABwAAAAADAAAAAgAAAOJQAAAAAAAAAgAAAAIAAAAB"
+    "cHNjaQAAAAAAAAADAAAADQAAAABhcm0scHNjaS0xLjAAAAAAAAAAAwAAAAQAAAD2c21jAAAAAAIAAAABd2xhbgAA"
+    "AAAAAAADAAAADQAAAABxY29tLHdjbjc4NTAAAAAAAAAAAwAAAAUAAAAsd2xhbgAAAAAAAAADAAAABQAAAIJva2F5"
+    "AAAAAAAAAAIAAAABYW5lAAAAAAMAAAAEAAAAoGFuZQAAAAADAAAACgAAAABhbmUsdDgxMzIAAAAAAAADAAAABAAA"
+    "ACxhbmUAAAAAAwAAAAQAAAD9AAAA0AAAAAMAAAAFAAAAgm9rYXkAAAAAAAAAAgAAAAIAAAAJY29tcGF0aWJsZQBt"
+    "b2RlbAAjYWRkcmVzcy1jZWxscwAjc2l6ZS1jZWxscwB1bml4bnUsYWR0LW5hbWUAcmFuZ2VzAHJlZwAjaW50ZXJy"
+    "dXB0LWNlbGxzAGludGVycnVwdC1jb250cm9sbGVyAHJlZGlzdHJpYnV0b3Itc3RyaWRlAHN0YXR1cwByZWctbmFt"
+    "ZXMAI2lvbW11LWNlbGxzAGRldmljZV90eXBlAHRyYW5zcG9ydC1lbmNvZGluZwB0cmFuc3BvcnQtc3BlZWQAdGlt"
+    "ZWJhc2UtZnJlcXVlbmN5AHVuaXhudSxjbHVzdGVyLXR5cGUAbWV0aG9kAGFuZS10eXBlAGxhYmVsAGxpbnV4LGlu"
+    "aXRyZC1zdGFydABsaW51eCxpbml0cmQtZW5kAA=="
+)
+
+def stage_r16_overrides (ctx: BuildContext):
+    """Stage DarwinBoot r16-uke and the hardware-tested minimal uke DTB.
+
+    The CI workflow checks out TongHuaQWQ/UniXNU (old DarwinBoot submodule) and
+    packs Resources/DTBs/uke.dtb. This hook replaces both with the r16-uke driver
+    and the exact 2668-byte DTB carried by the known-bootable boot_a-12-28 image,
+    pinned by commit and SHA-256 so a moved branch or wrong tree fails loudly.
+    """
+    import tempfile
+    dtb = base64.b64decode (R16_UKE_DTB_B64)
+    if len (dtb) != 2668 or hashlib.sha256 (dtb).hexdigest () != R16_UKE_DTB_SHA256:
+        raise RuntimeError ("embedded uke DTB does not match the hardware-tested image")
+    for dtb_path in [
+        RESOURCE_DTBS_PATH / f"{ctx.device}.dtb",
+        PLATFORM_PATH / "Xiaomi" / "ukePkg" / "DeviceTree" / f"{ctx.device}.dtb",
+    ]:
+        if dtb_path.parent.is_dir ():
+            dtb_path.write_bytes (dtb)
+            logger.info (f"[r16] wrote DTB {dtb_path} ({len (dtb)} B) sha256={R16_UKE_DTB_SHA256}")
+
+    package_dir = os.environ.get ("UNIXNU_PACKAGE_DIR")
+    if not package_dir:
+        raise RuntimeError ("UNIXNU_PACKAGE_DIR is not set")
+    tmp = Path (tempfile.mkdtemp (prefix="DarwinBoot-r16-"))
+    try:
+        subprocess.run (["git", "init", "-q", str (tmp)], check=True)
+        subprocess.run (["git", "-C", str (tmp), "remote", "add", "origin",
+                        "https://github.com/TongHuaQWQ/DarwinBoot.git"], check=True)
+        subprocess.run (["git", "-C", str (tmp), "fetch", "-q", "--depth", "1", "origin", "r16-uke"], check=True)
+        subprocess.run (["git", "-C", str (tmp), "checkout", "-q", "FETCH_HEAD"], check=True)
+        head = subprocess.check_output (["git", "-C", str (tmp), "rev-parse", "HEAD"], text=True).strip ()
+        if head != R16_DARWINBOOT_COMMIT:
+            raise RuntimeError (f"DarwinBoot r16-uke moved: {head} != {R16_DARWINBOOT_COMMIT}")
+        srcpkg = tmp / "DarwinBootPkg"
+        cfile = srcpkg / "Driver" / "DarwinBoot.c"
+        if not (srcpkg / "Driver" / "MemoryWindow.h").is_file () or "payload-disk-outside=0" not in cfile.read_text (errors="replace"):
+            raise RuntimeError ("staged DarwinBoot is not r16-uke")
+        dst = Path (package_dir) / "DarwinBootPkg"
+        shutil.rmtree (dst, ignore_errors=True)
+        shutil.copytree (srcpkg, dst)
+        darwinboot_dir = os.environ.get ("DARWINBOOT_PACKAGE_DIR")
+        if darwinboot_dir:
+            ddir = Path (darwinboot_dir)
+            shutil.rmtree (ddir, ignore_errors=True)
+            ddir.parent.mkdir (parents=True, exist_ok=True)
+            shutil.copytree (tmp, ddir, ignore=shutil.ignore_patterns (".git"))
+        logger.info (f"[r16] staged DarwinBoot {head} into {dst}")
+    finally:
+        shutil.rmtree (tmp, ignore_errors=True)
+
 def main ():
     # Setup Logger
     setup_logger ()
@@ -511,9 +608,23 @@ def main ():
             logger.error (f"Failed to Apply \"{patch_name}\" Git Patch!")
             sys.exit (1)
 
+    # Stage DarwinBoot r16-uke and the hardware-tested minimal uke DTB
+    stage_r16_overrides (ctx)
+
     # Compile Device UEFI
     if not compile_uefi (ctx, fd_config, device_script_path):
         sys.exit (1)
+
+    # Verify the built DarwinBoot driver is the r16-uke one
+    efi_path = BUILD_PATH / f"{ctx.device}Pkg" / f"{ctx.build_mode}_CLANGPDB" / "AARCH64" / "DarwinBoot.efi"
+    if not efi_path.is_file ():
+        logger.error (f"The built DarwinBoot.efi is missing at {efi_path}!")
+        sys.exit (1)
+    efi = efi_path.read_bytes ()
+    if (b"darwinboot-memory-outside" not in efi) or ("DARWINBOOT: window auto".encode ("utf-16le") not in efi):
+        logger.error ("The built DarwinBoot.efi is not r16-uke!")
+        sys.exit (1)
+    logger.info (f"[r16] DarwinBoot.efi {len (efi)} B sha256={hashlib.sha256 (efi).hexdigest ()}")
 
     # Create Output Image
     if not create_output_image (ctx, config_data, boot_shim_present):
